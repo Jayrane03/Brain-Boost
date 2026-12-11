@@ -1,101 +1,70 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import ContactImg from "/Images/contact.png";
-import BASE_URL from '../../services';
+import { apiFetch } from "../../utils/api";
+import { Alert, Button, Card, Input, Textarea } from "../ui/shadcn/primitives";
+
 const ContactForm = () => {
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    message: ''
-  });
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState({ name: "", email: "", subject: "", message: "" });
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('authToken');
-    if (!token) {
-      console.error('No authentication token found');
-      // Handle missing token (e.g., redirect to login)
-      window.location.href= "/"
+    if (!localStorage.getItem("authToken")) return navigate("/");
+    const stored = localStorage.getItem("userInfo");
+    if (stored) {
+      try {
+        const parsed = JSON.parse(stored);
+        setFormData((p) => ({
+          ...p,
+          name: `${parsed.firstName || ""} ${parsed.lastName || ""}`.trim(),
+          email: parsed.email || "",
+        }));
+      } catch {
+        // ignore
+      }
     }
-  }, []);
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-  };
+  }, [navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
-    
+    setError("");
+    setSuccess("");
+    setSending(true);
     try {
-      const token = localStorage.getItem('authToken');
-      const response = await fetch(`${BASE_URL}/contact-form`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(formData)
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to send message');
-      }
-
-      const result = await response.json();
-      setSuccess(result.message);
-      setFormData({
-        name: '',
-        email: '',
-        message: ''
-      });
-    } catch (error) {
-      console.error('Error:', error);
-      setError(error.message);
+      const res = await apiFetch("/contact-form", { method: "POST", body: JSON.stringify(formData) });
+      setSuccess(res.message || "Message sent successfully!");
+      setFormData((p) => ({ ...p, subject: "", message: "" }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
     }
   };
 
   return (
-    <section id='contact'>
-      <div className="contact-form-container">
-        <h2 className='heading_text'>Contact Us</h2>
-        <div className="cont-page">
-          <div className="contact-image">
-            <img className='formImg' src={ContactImg} alt="Contact Form" />
+    <section id="contact" style={{ padding: "56px 0", borderTop: "1px solid var(--border-subtle)", background: "var(--bg-elevated)" }}>
+      <div className="bb-container">
+        <h2 style={{ textAlign: "center", fontSize: "1.9rem", fontWeight: 700, marginBottom: 32 }}>
+          Contact Us
+        </h2>
+        <div className="bb-grid-2" style={{ alignItems: "center", gap: 36 }}>
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <img src={ContactImg} alt="Contact Form" style={{ width: "min(350px, 85vw)", borderRadius: 16, border: "1px solid var(--border)" }} />
           </div>
-          <form action='/message' method='POST' encType='multipart/form-data' className='cont-form' onSubmit={handleSubmit}>
-            {error && <div className="error">{error}</div>}
-            {success && <div className="success">{success}</div>}
-            <input
-              type="text"
-              name="name"
-              placeholder="Your Name"
-              value={formData.name}
-              onChange={handleChange}
-              required
-            />
-            <input
-              type="email"
-              name="email"
-              placeholder="Your Email"
-              value={formData.email}
-              onChange={handleChange}
-              required
-            />
-            <textarea
-              name="message"
-              placeholder="Your Message"
-              value={formData.message}
-              onChange={handleChange}
-              required
-            ></textarea>
-            <button type="submit">Send Message</button>
-          </form>
+          <Card glow style={{ padding: 24 }}>
+            {error && <Alert status="error" onClose={() => setError("")}>{error}</Alert>}
+            {success && <Alert status="success" onClose={() => setSuccess("")}>{success}</Alert>}
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <Input placeholder="Your Name" value={formData.name} onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))} required />
+              <Input type="email" placeholder="Your Email" value={formData.email} onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))} required />
+              <Input placeholder="Subject" value={formData.subject} onChange={(e) => setFormData((p) => ({ ...p, subject: e.target.value }))} />
+              <Textarea rows={4} placeholder="Your Message" value={formData.message} onChange={(e) => setFormData((p) => ({ ...p, message: e.target.value }))} required />
+              <Button type="submit" loading={sending}>Send Message</Button>
+            </form>
+          </Card>
         </div>
       </div>
     </section>

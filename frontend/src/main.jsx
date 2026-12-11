@@ -1,11 +1,22 @@
+import ReactDOM from "react-dom/client";
+import { Toaster } from "react-hot-toast";
+import App from "./App.jsx";
+import "./Styles/shadcn.css";
+import "./Styles/layout.css";
 
-// import  from 'react';
-import ReactDOM from 'react-dom/client';
-import App from './App.jsx';
-import { ChakraProvider } from '@chakra-ui/react';
-
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <ChakraProvider>
+ReactDOM.createRoot(document.getElementById("root")).render(
+  <>
     <App />
-  </ChakraProvider>
+    <Toaster
+      position="top-right"
+      toastOptions={{
+        style: {
+          background: "#13181f",
+          color: "#f8fafc",
+          border: "1px solid rgba(126, 236, 109, 0.35)",
+          fontSize: "0.85rem",
+        },
+      }}
+    />
+  </>
 );

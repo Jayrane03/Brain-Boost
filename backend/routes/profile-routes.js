@@ -1,20 +1,31 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const profileController = require('../controller/profile-cont');
-const authenticateToken = require('../middleware/auth');
+const profileController = require("../controller/profile-cont");
+const enrollController = require("../controller/enroll-cont");
+const authenticateToken = require("../middleware/auth");
+const { photoUpload } = require("../utils/upload");
 
-// Profile routes
-router.get('/profile', authenticateToken, profileController.getProfile);
-router.post('/profile', authenticateToken, profileController.upload.single('profilePhoto'), profileController.createProfile);
-router.put('/edit-profile', authenticateToken, profileController.upload.single('profilePhoto'), profileController.updateProfile);
+router.get("/profile", authenticateToken, profileController.getProfile);
+router.post(
+  "/profile",
+  authenticateToken,
+  photoUpload.single("profilePhoto"),
+  profileController.createProfile
+);
+router.put(
+  "/edit-profile",
+  authenticateToken,
+  photoUpload.single("profilePhoto"),
+  profileController.updateProfile
+);
 
-// Home route
+router.post("/contact-form", authenticateToken, profileController.contactForm);
 
-
-// Contact form route
-router.post('/contact-form', authenticateToken, profileController.contactForm);
-
-// Enrollment route
-router.post('/get-enroll', authenticateToken, profileController.enrollInCourse);
+router.post("/get-enroll", authenticateToken, enrollController.enrollInCourse);
+router.post(
+  "/api/courses/progress",
+  authenticateToken,
+  enrollController.toggleLessonProgress
+);
 
 module.exports = router;

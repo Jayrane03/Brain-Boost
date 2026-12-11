@@ -1,200 +1,135 @@
 const UserModel = require("../models/auth-model");
-const multer = require("multer");
-const path = require('path');
-const fs = require('fs');
+const ContactMessage = require("../models/ContactMessage");
+const bcrypt = require("bcryptjs");
 
-// Multer configuration for file upload
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    const uploadDir = path.join(__dirname, '../uploads');
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: function (req, file, cb) {
-    cb(null, `${Date.now()}-${file.originalname}`);
+const parseSkills = (skills) => {
+  if (!skills) return [];
+  if (Array.isArray(skills)) {
+    return skills.map((s) => String(s).trim()).filter(Boolean);
   }
-});
-
-const upload = multer({ 
-  storage: storage,
-  limits: {
-    fileSize: 1024 * 1024 * 5, // 5MB file size limit
-  },
-});
-
-exports.upload = upload;
-
-// exports.getHome = async (req, res) => {
-//   try {
-//     // Fetch user data from the request (assuming user data is stored in req.user after authentication)
-//     const user = req.user;
-
-//     // Fetch additional data from your database or any other source as needed
-//     // For example, you can fetch some additional information from the UserModel
-//     const userData = await UserModel.findById(user.id); // Assuming you use MongoDB and Mongoose
-
-//     // Construct the response object with the data you want to send to the client
-//     const responseData = {
-//       user: {
-//         firstName: userData.firstName,
-//         // Add any other user data you want to include
-//       },
-//       // Add any other data you want to include
-//     };
-
-//     // Send the response with the constructed data
-//     res.status(200).json(responseData);
-//   } catch (error) {
-//     console.error('Error fetching home data:', error);
-//     res.status(500).json({ message: 'Internal Server Error' });
-//   }
-// };
-
-exports.createProfile = async (req, res) => {
-  try {
-    // Log the incoming request data for debugging
-    // console.log('Received request body:', req.body);
-    // console.log('Received file:', req.file);
-
-    const { firstName, lastName, email, phone, skills, gender } = req.body;
-    let profilePhotoPath = null;
-    
-    if (req.file) {
-      profilePhotoPath = path.join('uploads', req.file.filename);
+  if (typeof skills === "string") {
+    const trimmed = skills.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return Array.isArray(parsed)
+          ? parsed.map((s) => String(s).trim()).filter(Boolean)
+          : [];
+      } catch {
+        return [];
+      }
     }
-
-    let existingUser = await UserModel.findOne({ email });
-
-    if (!existingUser) {
-      const newStudent = new UserModel({
-        firstName,
-        lastName,
-        email,
-        phone,
-        gender,
-        skills: JSON.parse(skills), // Convert skills back to an array
-        profilePhoto: profilePhotoPath
-      });
-      // console.log(skills)
-      const studentData = await newStudent.save();
-      res.status(200).json({ status: 'OK', message: 'Profile created successfully', data: studentData });
-    } else {
-      existingUser.firstName = firstName;
-      existingUser.lastName = lastName;
-      existingUser.phone = phone;
-      existingUser.skills = JSON.parse(skills); // Convert skills back to an array
-      existingUser.gender = gender;
-      if (req.file) existingUser.profilePhoto = profilePhotoPath;
-
-      const updatedUser = await existingUser.save();
-      res.status(200).json({ status: 'OK', message: 'Profile updated successfully', data: updatedUser });
-    }
-  } catch (error) {
-    console.error('Error creating/updating profile:', error);
-    res.status(500).json({ status: 'FAILED', message: 'An error occurred while creating/updating profile' });
+    return trimmed.split(",").map((s) => s.trim()).filter(Boolean);
   }
+  return [];
 };
 
-exports.getProfile = async (req, res) => {
+exports.getProfile = async (req, res, next) => {
   try {
-    const userId = req.user.userId;
-    const user = await UserModel.findById(userId).select("-password");
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-    // console.log(user)
-    res.json(user);
-   
-  } catch (error) {
-    console.error("Error fetching user profile:", error);
-    res.status(500).json({ message: "Internal Server Error" });
-  }
-};
-
-exports.updateProfile = async (req, res) => {
-  try {
-    const userId = req.user.id;
-    const { firstName, lastName, email, gender,phone, skills, password } = req.body;
-    let profilePhotoPath = null;
-
-    if (req.file) {
-      profilePhotoPath = path.join('uploads', req.file.filename);
-    }
-
-    const updatedData = {
-      firstName,
-      lastName,
-      email,
-      phone,
-      gender,
-      skills,
-      password,
-    };
-
-    if (profilePhotoPath) {
-      updatedData.profilePhoto = profilePhotoPath;
-    }
-
-    const updatedUser = await UserModel.findByIdAndUpdate(userId, updatedData, { new: true });
-    res.status(200).json({ status: 'OK', message: 'Profile updated successfully', updatedUser });
-  } catch (error) {
-    console.error('Error updating profile:', error);
-    res.status(500).json({ status: 'Error', message: 'Internal Server Error' });
-  }
-};
-
-exports.enrollInCourse = async (req, res) => {
-  console.log('Enrollment request received');
-  try {
-    const { firstName, lastName, email, phone, gender, courseName, coursePrice } = req.body;
-    console.log('Received data:', req.body);
-
-    // Find the user by email
-    const user = await UserModel.findOne({ email });
+    const user = await UserModel.findById(req.user.userId).select("-password");
     if (!user) {
       return res.status(404).json({ status: "Error", message: "User not found" });
     }
-
-    // Check if the user is already enrolled in the course
-    const existingCourse = user.courses.find(course => course.courseName === courseName);
-    if (existingCourse) {
-      return res.status(400).json({ status: "Error", message: "User is already enrolled in this course" });
-    }
-
-    // Add the new course to the user's courses array
-    user.courses.push({ courseName, coursePrice });
-    await user.save();
-
-    res.status(200).json({ status: 'OK', message: `User enrolled in the ${courseName} successfully`, user });
+    res.json(user);
   } catch (error) {
-    console.error("Error enrolling user in course:", error);
-    res.status(500).json({ status: "Error", message: "Internal server error", error: error.message });
+    next(error);
   }
 };
-exports.contactForm = async (req, res) => {
+
+exports.createProfile = async (req, res, next) => {
   try {
-    // const userId = req.query.userId;/
-    // const { email } = req.body;
-    
-    const { name, email, message} = req.body;
-    console.log(req.body)
-    const student = await UserModel.findOne({email});
-    console.log(student)
-    if (!student) {
-    
-      return res.status(404).json({ message: 'User not found' });
+    const { firstName, lastName, email, phone, skills, gender, bio } = req.body;
+    const profilePhotoPath = req.file ? `uploads/${req.file.filename}` : null;
+
+    const existingUser =
+      (await UserModel.findById(req.user.userId)) ||
+      (email ? await UserModel.findOne({ email: email.trim().toLowerCase() }) : null);
+
+    if (!existingUser) {
+      return res.status(404).json({ status: "FAILED", message: "User not found" });
     }
 
-    student.messages.push({ name, email, message }); 
-    
-   await student.save();
-    res.status(200).json({ message: 'Message sent successfully' });
+    if (firstName !== undefined) existingUser.firstName = firstName.trim();
+    if (lastName !== undefined) existingUser.lastName = lastName.trim();
+    if (phone !== undefined) existingUser.phone = phone.trim();
+    if (gender !== undefined) existingUser.gender = gender;
+    if (bio !== undefined) existingUser.bio = bio.trim();
+    if (skills !== undefined) existingUser.skills = parseSkills(skills);
+    if (profilePhotoPath) existingUser.profilePhoto = profilePhotoPath;
+
+    const updatedUser = await existingUser.save();
+    const safeUser = updatedUser.toObject();
+    delete safeUser.password;
+
+    res.status(200).json({
+      status: "OK",
+      message: "Profile updated successfully",
+      data: safeUser,
+    });
   } catch (error) {
-    
-    res.status(500).json({ message: 'Server Error', error: error.message });
+    next(error);
   }
 };
 
-  
+exports.updateProfile = async (req, res, next) => {
+  try {
+    const { firstName, lastName, gender, phone, skills, password, bio } = req.body;
+    const existingUser = await UserModel.findById(req.user.userId);
+
+    if (!existingUser) {
+      return res.status(404).json({ status: "Error", message: "User not found" });
+    }
+
+    if (firstName !== undefined) existingUser.firstName = firstName.trim();
+    if (lastName !== undefined) existingUser.lastName = lastName.trim();
+    if (phone !== undefined) existingUser.phone = phone.trim();
+    if (gender !== undefined) existingUser.gender = gender;
+    if (bio !== undefined) existingUser.bio = bio.trim();
+    if (skills !== undefined) existingUser.skills = parseSkills(skills);
+    if (req.file) existingUser.profilePhoto = `uploads/${req.file.filename}`;
+    if (password && password.trim().length >= 6) {
+      existingUser.password = await bcrypt.hash(password.trim(), 10);
+    }
+
+    const updatedUser = await existingUser.save();
+    const safeUser = updatedUser.toObject();
+    delete safeUser.password;
+
+    res.status(200).json({
+      status: "OK",
+      message: "Profile updated successfully",
+      updatedUser: safeUser,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.contactForm = async (req, res, next) => {
+  try {
+    const { name, email, subject, message } = req.body;
+    if (!name || !email || !message) {
+      return res.status(400).json({
+        status: "Error",
+        message: "Name, email, and message are required.",
+      });
+    }
+
+    const savedMessage = await ContactMessage.create({
+      userId: req.user?.userId || null,
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      subject: subject ? subject.trim() : "General Inquiry",
+      message: message.trim(),
+    });
+
+    res.status(201).json({
+      status: "OK",
+      message: "Message sent successfully! Our advisors will respond soon.",
+      data: savedMessage,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

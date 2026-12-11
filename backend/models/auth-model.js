@@ -1,43 +1,39 @@
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
-// Single message in a chat thread
-const singleMessageSchema = new mongoose.Schema({
-  from: [{ type: String, required: true }], // Array of sender emails
-  to: [{ type: String, required: true }],   // Array of receiver emails
-  message: { type: String },
-  fileUrl: { type: String },
-  fileType: { type: String },
-  date: { type: Date, default: Date.now }
+const enrolledCourseSchema = new mongoose.Schema({
+  courseId: { type: Number },
+  courseName: { type: String, required: true },
+  coursePrice: { type: Number, required: true },
+  category: { type: String, default: "General" },
+  enrolledAt: { type: Date, default: Date.now },
+  progress: { type: Number, default: 0, min: 0, max: 100 },
+  completedLessons: { type: [String], default: [] },
 });
 
-
-// Chat thread with another user
-const chatThreadSchema = new mongoose.Schema({
-  with: { type: String, required: true },      // The other user's email
-  messages: { type: [singleMessageSchema], default: [] }
-});
-
-// User Schema
-const userSchema = new mongoose.Schema({
-  firstName: { type: String, required: true },
-  lastName: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
-  password: { 
-    type: String, 
-    required: function() { return this.isModified('password'); } 
+const userSchema = new mongoose.Schema(
+  {
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    password: {
+      type: String,
+      required: function () {
+        return this.isNew;
+      },
+    },
+    role: { type: String, enum: ["student", "instructor", "admin"], default: "student" },
+    isBlocked: { type: Boolean, default: false },
+    phone: { type: String, default: "" },
+    bio: { type: String, default: "" },
+    profilePhoto: { type: String, default: "" },
+    skills: [{ type: String }],
+    gender: { type: String, default: "" },
+    courses: { type: [enrolledCourseSchema], default: [] },
+    xp: { type: Number, default: 50 },
+    streak: { type: Number, default: 1 },
+    lastLogin: { type: Date, default: Date.now },
   },
-  phone: { type: String },                     // Allows leading zeros
-  profilePhoto: { type: String },
-  skills: [{ type: String }],
-  gender: { type: String },
-  courses: [{ 
-    courseName: { type: String, required: true },
-    coursePrice: { type: Number, required: true }
-  }],
-  // chats: { type: [chatThreadSchema], default: [] }, // 🟢 Replaces `messages`
-  lastLogin: { type: Date, default: Date.now }
-});
+  { timestamps: true }
+);
 
-const UserModel = mongoose.model('Students', userSchema);
-
-module.exports = UserModel;
+module.exports = mongoose.model("Students", userSchema);

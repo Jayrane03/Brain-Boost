@@ -1,270 +1,157 @@
-import React, { useState, useRef, useEffect } from "react";
-import { Container, Navbar, Nav, Button } from "react-bootstrap";
-import {
-  Drawer,
-  DrawerBody,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerOverlay,
-  DrawerContent,
-  DrawerCloseButton,
-  FormLabel,
-  Avatar,
-  Stack,
-  WrapItem,
-  Box,
-  Text,
-  useDisclosure,
-} from "@chakra-ui/react";
-import "bootstrap/dist/css/bootstrap.min.css";
-
-import "../../Styles/nav.css";
+import { useState, useEffect, useCallback } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { FiMenu, FiX } from "react-icons/fi";
 import BASE_URL from "../../services";
+import { apiFetch, parseSkills } from "../../utils/api";
+import { THEME_OPTIONS, getStoredTheme, applyTheme } from "../../utils/theme";
+import { Avatar, Badge, Button } from "../ui/shadcn/primitives";
+import ProfileDrawer from "./ProfileDrawer";
+
 function CustomNav() {
-  const [expanded, setExpanded] = useState(false);
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [themeId, setThemeId] = useState(getStoredTheme);
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [userData, setUserData] = useState({
     firstName: "",
     lastName: "",
     email: "",
     phone: "",
+    bio: "",
+    role: "student",
     skills: [],
-    gender: "",
-    profilePhoto: null,
-    courses: [], // Initialize courses as an empty array
+    profilePhoto: "",
+    courses: [],
+    xp: 0,
+    streak: 1,
   });
 
-  const firstField = useRef();
-
-  const toggleNavbar = () => {
-    setExpanded(!expanded);
-  };
-
-  const handleProfile = async (e) => {
-    e.preventDefault();
+  const fetchUserProfile = useCallback(async () => {
+    if (!localStorage.getItem("authToken")) return;
     try {
-      const token = localStorage.getItem("authToken");
-      if (!token) {
-        console.error("No token found");
-        return;
-      }
-
-      const response = await fetch(`${BASE_URL}/edit-profile`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify(userData),
-      });
-
-      if (!response.ok) {
-        throw new Error("Failed to update profile data");
-      }
-
-      const data = await response.json();
-      setUserData(data);
-      window.location.href = "/profile";
-    } catch (error) {
-      console.error("Error updating profile:", error);
-    }
-  };
-
-  const logOut = () => {
-    localStorage.removeItem("authToken");
-    window.location.href = "/";
-  };
-
-  const parseSkills = (skills) => {
-    try {
-      // Check if the skills are already an array
-      if (Array.isArray(skills)) {
-        return skills;
-      }
-      // Check if the skills is a stringified JSON array
-      if (typeof skills === 'string' && skills.startsWith('[') && skills.endsWith(']')) {
-        return JSON.parse(skills);
-      }
-      // Handle comma-separated string
-      if (typeof skills === 'string') {
-        return skills.split(',').map(skill => skill.trim());
-      }
-      return [];
-    } catch (error) {
-      console.error("Error parsing skills:", error);
-      return [];
-    }
-  };
-
-  const fetchUserProfile = async () => {
-    try {
-      const token = localStorage.getItem("authToken");
-      if (!token) {
-        console.error("No token found");
-        return;
-      }
-
-      const response = await fetch(`${BASE_URL}/profile`, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(
-          errorData.message || "Failed to fetch profile data"
-        );
-      }
-
-      const userData = await response.json();
-      const skills = parseSkills(userData.skills);
-
+      const data = await apiFetch("/profile");
       setUserData({
-        ...userData,
-        skills,
+        ...data,
+        skills: parseSkills(data.skills),
+        courses: Array.isArray(data.courses) ? data.courses : [],
       });
-    } catch (error) {
-      console.error("Error fetching profile:", error);
+      localStorage.setItem("userInfo", JSON.stringify(data));
+    } catch (err) {
+      if (err.status === 401) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("userInfo");
+        navigate("/");
+      }
     }
-  };
-
-  useEffect(() => {
-    if (isOpen) {
-      fetchUserProfile();
-    }
-  }, [isOpen]);
+  }, [navigate]);
 
   useEffect(() => {
     fetchUserProfile();
-  }, []);
+  }, [drawerOpen, fetchUserProfile]);
+
+  const cycleTheme = () => {
+    const idx = THEME_OPTIONS.findIndex((t) => t.id === themeId);
+    const next = THEME_OPTIONS[(idx + 1) % THEME_OPTIONS.length];
+    setThemeId(applyTheme(next.id));
+  };
+
+  const activeThemeLabel = THEME_OPTIONS.find((t) => t.id === themeId)?.label || "🌲 Forest";
+  const avatarSrc = userData.profilePhoto ? `${BASE_URL}/${userData.profilePhoto}` : undefined;
+
+  const navItems = [
+    { to: "/home", label: "Home" },
+    { to: "/dashboard", label: "Dashboard" },
+    { to: "/home#course", label: "Courses" },
+    { to: "/notes", label: "Notes Hub" },
+    { to: "/leaderboard", label: "Leaderboard" },
+    { to: "/room", label: "Code Room", highlight: true },
+  ];
+  if (userData.role === "admin") navItems.push({ to: "/admin", label: "Admin", amber: true });
 
   return (
     <>
-      <Navbar
-        expand="lg"
-        expanded={expanded}
-        className={`navbar ${expanded ? "expanded" : ""}`}
-      >
-        <Container>
-          <Navbar.Brand className="nav-brand" href="#home">
-            <img
-              src="../../../Images/logo.png"
-              alt="Logo"
-              className="d-inline-block align-top"
-            />
-            Brain
-            <span
-              style={{ color: "#7eec6d", margin: "0 2.3px", fontSize: "23px" }}
-            >
-              BOOST
+      <header className="bb-nav">
+        <div className="bb-nav-inner">
+          <Link className="bb-brand" to="/home">
+            <img src="/Images/logo.png" alt="BrainBoost Logo" />
+            <span>
+              Brain<span style={{ color: "var(--primary)" }}>BOOST</span>
             </span>
-          </Navbar.Brand>
-          <Navbar.Toggle
-            aria-controls="responsive-navbar-nav"
-            onClick={toggleNavbar}
-          />
-          <Navbar.Collapse
-            id="responsive-navbar-nav"
-            className="justify-content-center"
-          >
-            <Nav
-              className={`me-auto navLink-div ${expanded ? "expanded" : ""}`}
+          </Link>
+
+          <nav className="bb-nav-links">
+            {navItems.map((item) => {
+              const active = location.pathname === item.to;
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`bb-nav-link ${active ? "active" : ""}`}
+                  style={
+                    item.highlight
+                      ? { color: "var(--primary)", fontWeight: 700 }
+                      : item.amber
+                      ? { color: "#fbbf24", fontWeight: 700 }
+                      : undefined
+                  }
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="bb-nav-actions">
+            <Button size="xs" variant="outline" onClick={cycleTheme}>{activeThemeLabel}</Button>
+            <Badge variant="green">⚡ {userData.xp || 0} XP</Badge>
+            <Avatar
+              size={34}
+              name={`${userData.firstName} ${userData.lastName}`.trim() || "Student"}
+              src={avatarSrc}
+              onClick={() => setDrawerOpen(true)}
+            />
+            <button
+              type="button"
+              className="bb-hamburger"
+              aria-label="Toggle menu"
+              onClick={() => setMenuOpen((p) => !p)}
             >
-              <Nav.Link href="/home#about">About</Nav.Link>
-              <Nav.Link href="/home#features">Features</Nav.Link>
-              <Nav.Link href="/home#course">Courses</Nav.Link>
-              <Nav.Link href="/home#contact">Contact</Nav.Link>
-              <Nav.Link href="/room">Code Room</Nav.Link>
-            </Nav>
-            <Nav>
-              {userData.profilePhoto && (
-                <Nav.Item>
-                  <WrapItem>
-                    <Avatar
-                      name={userData.firstName}
-                      onClick={onOpen}
-                      src={`${BASE_URL}/${userData.profilePhoto}`}
-                      alt="Profile"
-                      style={{ cursor: "pointer", border: "3px solid #7eec6d" }}
-                    />
-                  </WrapItem>
-                </Nav.Item>
-              )}
-            </Nav>
-          </Navbar.Collapse>
-          <i
-            className={`bx bx-menu text-white ham ${expanded ? "open" : ""}`}
-            onClick={toggleNavbar}
-          ></i>
-        </Container>
-      </Navbar>
-      <Drawer
-        isOpen={isOpen}
-        placement="right"
-        initialFocusRef={firstField}
-        onClose={onClose}
-      >
-        <DrawerOverlay />
-        <DrawerContent>
-          <DrawerCloseButton />
-          <DrawerHeader borderBottomWidth="1px">My Profile</DrawerHeader>
-          <DrawerBody>
-            <Stack spacing="24px">
-              <Box>
-                <FormLabel htmlFor="username">Name</FormLabel>
-                <Text>
-                  {userData.firstName} {userData.lastName}
-                </Text>
-              </Box>
-              <Box>
-                <FormLabel htmlFor="email">Email</FormLabel>
-                <Text>{userData.email}</Text>
-              </Box>
-              <Box>
-                <FormLabel htmlFor="phone">Phone</FormLabel>
-                <Text>{userData.phone}</Text>
-              </Box>
-              <Box>
-                <FormLabel htmlFor="gender">Gender</FormLabel>
-                <Text>{userData.gender}</Text>
-              </Box>
-              <Box>
-                <FormLabel htmlFor="skills">Skills</FormLabel>
-                <div className="skills-list">
-                  {userData.skills.map((skill, idx) => (
-                    <span key={idx} className="skill-item">
-                      {skill.toUpperCase()}
-                    </span>
-                  ))}
-                </div>
-              </Box>
-              <Box>
-                <FormLabel htmlFor="courses">Enrolled Courses</FormLabel>
-                <div className="courses-list">
-                  {userData.courses.map((course, idx) => (
-                    <div key={idx} className="course-item text-center">
-                      <Text>
-                        {course.courseName} - ₹{course.coursePrice}
-                      </Text>
-                    </div>
-                  ))}
-                </div>
-              </Box>
-            </Stack>
-          </DrawerBody>
-          <DrawerFooter borderTopWidth="1px">
-            <Button variant="danger" className="m-2" onClick={logOut}>
-              Log Out
-            </Button>
-            <Button variant="primary" onClick={handleProfile}>
-              Edit Profile
-            </Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+              {menuOpen ? <FiX size={18} /> : <FiMenu size={18} />}
+            </button>
+          </div>
+        </div>
+
+        <div className={`bb-mobile-menu ${menuOpen ? "open" : ""}`}>
+          {navItems.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="bb-nav-link"
+              onClick={() => setMenuOpen(false)}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+      </header>
+
+      <ProfileDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        userData={userData}
+        avatarSrc={avatarSrc}
+        onNavigate={(path) => {
+          setDrawerOpen(false);
+          navigate(path);
+        }}
+        onLogout={() => {
+          localStorage.removeItem("authToken");
+          localStorage.removeItem("userInfo");
+          navigate("/");
+        }}
+      />
     </>
   );
 }

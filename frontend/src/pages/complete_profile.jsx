@@ -1,245 +1,189 @@
-import React, { useState, useEffect } from 'react';
-import '../Styles/complete_profile.css';
-import { Radio, RadioGroup, HStack, Alert, AlertIcon, AlertTitle, AlertDescription, Box, CloseButton } from '@chakra-ui/react';
-import BASE_URL from '../services';
-function Profile({user}) {
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import BASE_URL from "../services";
+import CustomNav from "../components/Header/nav";
+import { apiFetch, validateFileSize, parseSkills } from "../utils/api";
+import { Alert, Avatar, Badge, Button, Card, Input, Label, Textarea } from "../components/ui/shadcn/primitives";
+
+function Profile() {
+  const navigate = useNavigate();
   const [userData, setUserData] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    skills: [],
-    gender: '',
-    profilePhoto: null,
+    firstName: "", lastName: "", email: "", phone: "", bio: "", skills: [], gender: "", profilePhoto: "",
   });
-  const [newSkill, setNewSkill] = useState('');
-  const [success, setSuccess] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [newSkill, setNewSkill] = useState("");
+  const [success, setSuccess] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const fetchUserData = async () => {
-      const token = localStorage.getItem('authToken'); // Use 'authToken' as set during login
-      if (!token) {
-        window.location.href = '/';
-        return;
-      }
-      try {
-        const response = await fetch(`${BASE_URL}/profile`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${localStorage.getItem('authToken')}`
-          }
-        });
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch user data');
+    if (!localStorage.getItem("authToken")) return navigate("/");
+    apiFetch("/profile")
+      .then((data) =>
+        setUserData({
+          firstName: data.firstName || "",
+          lastName: data.lastName || "",
+          email: data.email || "",
+          phone: data.phone || "",
+          bio: data.bio || "",
+          skills: parseSkills(data.skills),
+          gender: data.gender || "",
+          profilePhoto: data.profilePhoto || "",
+        })
+      )
+      .catch((err) => {
+        if (err.status === 401) {
+          localStorage.removeItem("authToken");
+          navigate("/");
+        } else {
+          setError(err.message || "Could not load profile.");
         }
-
-        const data = await response.json();
-        const skills = parseSkills(data.skills);
-        setUserData({ ...data, skills });
-      } catch (error) {
-        console.error('Error fetching user data:', error);
-      }
-    };
-
-    fetchUserData();
-  }, []);
-
-  const parseSkills = (skills) => {
-    try {
-      // Check if the skills are already an array
-      if (Array.isArray(skills)) {
-        return skills;
-      }
-      // Check if the skills is a stringified JSON array
-      if (typeof skills === 'string' && skills.startsWith('[') && skills.endsWith(']')) {
-        return JSON.parse(skills);
-      }
-      // Handle comma-separated string
-      if (typeof skills === 'string') {
-        return skills.split(',').map(skill => skill.trim());
-      }
-      return [];
-    } catch (error) {
-      console.error("Error parsing skills:", error);
-      return [];
-    }
-  };
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setUserData({
-      ...userData,
-      [name]: value,
-    });
-  };
+      });
+  }, [navigate]);
 
   const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    setUserData({
-      ...userData,
-      profilePhoto: file
-    });
-  };
-
-  const handleSkillChange = (e) => {
-    setNewSkill(e.target.value);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const sizeErr = validateFileSize(file, 10);
+    if (sizeErr) {
+      setError(sizeErr);
+      e.target.value = "";
+      return setSelectedFile(null);
+    }
+    setError("");
+    setSelectedFile(file);
   };
 
   const addSkill = () => {
-    if (newSkill.trim() !== '') {
-      setUserData({
-        ...userData,
-        skills: [...userData.skills, newSkill.trim()]
-      });
-      setNewSkill('');
+    const trimmed = newSkill.trim();
+    if (trimmed && !userData.skills.includes(trimmed)) {
+      setUserData((prev) => ({ ...prev, skills: [...prev.skills, trimmed] }));
+      setNewSkill("");
     }
-  };
-
-  const removeSkill = (skillToRemove) => {
-    setUserData({
-      ...userData,
-      skills: userData.skills.filter(skill => skill !== skillToRemove)
-    });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSaving(true);
+    setError("");
+    setSuccess("");
 
     const formData = new FormData();
-    formData.append('firstName', userData.firstName);
-    formData.append('lastName', userData.lastName);
-    formData.append('email', userData.email);
-    formData.append('phone', userData.phone);
-    formData.append('skills', JSON.stringify(userData.skills)); // Convert skills to JSON string
-    formData.append('gender', userData.gender); // Add gender to form data
-    formData.append('profilePhoto', userData.profilePhoto);
+    formData.append("firstName", userData.firstName.trim());
+    formData.append("lastName", userData.lastName.trim());
+    formData.append("email", userData.email.trim());
+    formData.append("phone", userData.phone.trim());
+    formData.append("bio", userData.bio.trim());
+    formData.append("skills", JSON.stringify(userData.skills));
+    formData.append("gender", userData.gender);
+    if (selectedFile) formData.append("profilePhoto", selectedFile);
 
     try {
-      const response = await fetch(`${BASE_URL}/profile`, {
-        method: 'POST',
-        body: formData,
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('authToken')}`,
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to submit form data');
-      }
-
-      const result = await response.json();
-      console.log('Gender state:', userData.gender);
-
-      console.log('Form submission response:', result);
-      window.location.href = "/home";
-      setSuccess(`Data updated successfully!`);
-    } catch (error) {
-      console.error('Error submitting form data:', error);
+      const result = await apiFetch("/profile", { method: "POST", body: formData });
+      if (result.data) localStorage.setItem("userInfo", JSON.stringify(result.data));
+      setSuccess("Profile saved successfully! Redirecting...");
+      setTimeout(() => navigate("/home"), 800);
+    } catch (err) {
+      setError(err.message || "Failed to update profile");
+    } finally {
+      setSaving(false);
     }
   };
 
+  const previewUrl = selectedFile
+    ? URL.createObjectURL(selectedFile)
+    : userData.profilePhoto
+    ? `${BASE_URL}/${userData.profilePhoto}`
+    : undefined;
+
   return (
-    <div className="profile-cont">
-      <h2>Profile</h2>
-      <form onSubmit={handleSubmit} action="/profile" method="post" encType="multipart/form-data">
-        <div className="form-group">
-          <label htmlFor="firstName">First Name:</label>
-          <input
-            type="text"
-            id="firstName"
-            name="firstName"
-            value={userData.firstName || " "}
-            onChange={handleChange}
-            required
-          />
+    <div className="bb-page">
+      <CustomNav />
+      <main className="bb-main">
+        <div className="bb-container" style={{ maxWidth: 680 }}>
+          <Card glow style={{ padding: 28 }}>
+            <h2 style={{ margin: "0 0 18px", textAlign: "center", color: "var(--primary)" }}>My Learning Profile</h2>
+            <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}>
+              <Avatar size={82} name={`${userData.firstName} ${userData.lastName}`} src={previewUrl} />
+            </div>
+
+            {error && <Alert status="error" onClose={() => setError("")}>{error}</Alert>}
+            {success && <Alert status="success" onClose={() => setSuccess("")}>{success}</Alert>}
+
+            <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              <div className="bb-grid-2" style={{ gap: 12 }}>
+                <div>
+                  <Label htmlFor="firstName">First Name</Label>
+                  <Input id="firstName" value={userData.firstName} onChange={(e) => setUserData((p) => ({ ...p, firstName: e.target.value }))} required />
+                </div>
+                <div>
+                  <Label htmlFor="lastName">Last Name</Label>
+                  <Input id="lastName" value={userData.lastName} onChange={(e) => setUserData((p) => ({ ...p, lastName: e.target.value }))} required />
+                </div>
+              </div>
+              <div className="bb-grid-2" style={{ gap: 12 }}>
+                <div>
+                  <Label htmlFor="email">Email</Label>
+                  <Input id="email" type="email" value={userData.email} disabled />
+                </div>
+                <div>
+                  <Label htmlFor="phone">Phone Number</Label>
+                  <Input id="phone" type="tel" value={userData.phone} onChange={(e) => setUserData((p) => ({ ...p, phone: e.target.value }))} />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="bio">Learning Goal / Bio</Label>
+                <Textarea id="bio" rows={2} value={userData.bio} onChange={(e) => setUserData((p) => ({ ...p, bio: e.target.value }))} />
+              </div>
+              <div>
+                <Label htmlFor="skills">Skills &amp; Interests</Label>
+                <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                  <Input
+                    id="skills"
+                    placeholder="e.g. React, Python"
+                    value={newSkill}
+                    onChange={(e) => setNewSkill(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addSkill(); } }}
+                  />
+                  <Button type="button" onClick={addSkill}>Add</Button>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {userData.skills.map((skill, idx) => (
+                    <Badge key={idx} variant="green">
+                      {skill.toUpperCase()}
+                      <button
+                        type="button"
+                        onClick={() => setUserData((p) => ({ ...p, skills: p.skills.filter((s) => s !== skill) }))}
+                        style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", fontWeight: 700 }}
+                      >
+                        ×
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label>Gender</Label>
+                <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: "0.86rem" }}>
+                  {["Male", "Female", "Other"].map((g) => (
+                    <label key={g} style={{ display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                      <input type="radio" name="gender" value={g} checked={userData.gender === g} onChange={() => setUserData((p) => ({ ...p, gender: g }))} />
+                      {g}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="profilePhoto">Profile Photo (max 10MB, optional)</Label>
+                <Input id="profilePhoto" type="file" accept="image/*" onChange={handleFileChange} />
+              </div>
+              <Button type="submit" loading={saving} style={{ width: "100%", marginTop: 4 }}>
+                Save Profile
+              </Button>
+            </form>
+          </Card>
         </div>
-        <div className="form-group">
-          <label htmlFor="lastName">Last Name:</label>
-          <input
-            type="text"
-            id="lastName"
-            name="lastName"
-            value={userData.lastName || " "}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div className="form-group">
-          <label htmlFor="email">Email:</label>
-          <input
-            type="email"
-            id="email"
-            name="email"
-            value={userData.email || " "}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div className="form-group">
-          <label htmlFor="phone">Phone Number:</label>
-          <input
-            type="tel"
-            id="phone"
-            name="phone"
-            value={userData.phone || " "}
-            onChange={handleChange}
-            required
-          />
-        </div>
-        <div className="form-group">
-          <label htmlFor="skills">Skills:</label>
-          <div className="skills-input">
-            <input
-              type="text"
-              id="skills"
-              value={newSkill || " "}
-              onChange={handleSkillChange}
-            />
-            <button type="button" onClick={addSkill}>Add Skill</button>
-          </div>
-          <ul className="skills-list">
-            {userData.skills.map((skill, index) => (
-              <li key={index}>
-                {skill.toUpperCase()}
-                <button type="button" onClick={() => removeSkill(skill)}>X</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="form-group">
-          <label htmlFor="gender">Gender:</label>
-          <RadioGroup onChange={(value) => setUserData({ ...userData, gender: value })} value={userData.gender}>
-            <HStack direction='row'>
-              <Radio value='Male'>Male</Radio>
-              <Radio value='Female'>Female</Radio>
-              <Radio value='Other'>Other</Radio>
-            </HStack>
-          </RadioGroup>
-        </div>
-        <div className="form-group">
-          <label htmlFor="profilePhoto">Upload Profile Photo:</label>
-          <input
-            type="file"
-            id="profilePhoto"
-            name="profilePhoto"
-            accept="image/*"
-            onChange={handleFileChange}
-            required
-          />
-        </div>
-        {success && (
-          <Alert status="success" mb={4}>
-            <AlertIcon />
-            <Box flex="1">
-              <AlertTitle>Success!</AlertTitle>
-              <AlertDescription>{success}</AlertDescription>
-            </Box>
-            <CloseButton position="absolute" right="8px" top="8px" onClick={() => setSuccess('')} />
-          </Alert>
-        )}
-        <button type="submit">Submit</button>
-      </form>
+      </main>
     </div>
   );
 }

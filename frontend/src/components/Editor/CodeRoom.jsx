@@ -1,208 +1,179 @@
-import { useEffect, useState } from "react";
-import "../../Styles/pages.css";
-import "../../Styles/room.css";
-import { Navbar } from "react-bootstrap";
-import {
-  Alert,
-  AlertIcon,
-  AlertTitle,
-  AlertDescription,
-  Box,
-  CloseButton,
-} from "@chakra-ui/react";
-import CustomNav from "../Header/nav";
+import { useEffect, useState, useCallback } from "react";
+import toast from "react-hot-toast";
 import { v4 as uuidv4 } from "uuid";
 import { useNavigate } from "react-router-dom";
-import BASE_URL from "../../services";// Replace with your API base URL
+import CustomNav from "../Header/nav";
+import { apiFetch } from "../../utils/api";
+import CreateRoomCard from "./CreateRoomCard";
+import JoinRoomCard from "./JoinRoomCard";
+import RoomDirectory from "./RoomDirectory";
 
 const CodeRoom = () => {
-  const [formData, setFormData] = useState({
-    roomId: "",
-  });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [userData, setUserData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-  });
   const navigate = useNavigate();
+  const [userData, setUserData] = useState({ userId: "", firstName: "", lastName: "", email: "" });
+  const [createForm, setCreateForm] = useState({
+    name: "", roomId: "", description: "", topic: "JavaScript", language: "javascript", isPublic: true, passcode: "",
+  });
+  const [creating, setCreating] = useState(false);
+  const [joinRoomId, setJoinRoomId] = useState("");
+  const [joinPasscode, setJoinPasscode] = useState("");
+  const [joining, setJoining] = useState(false);
+  const [rooms, setRooms] = useState([]);
+  const [loadingRooms, setLoadingRooms] = useState(true);
+  const [directoryTab, setDirectoryTab] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterTopic, setFilterTopic] = useState("All");
+  const [filterLanguage, setFilterLanguage] = useState("All");
 
-  const username = `${userData.firstName} ${userData.lastName}`.trim();
+  const username = `${userData.firstName} ${userData.lastName}`.trim() || "Student";
+
+  const fetchRooms = useCallback(
+    async (mineOnly = false) => {
+      if (!localStorage.getItem("authToken")) return;
+      setLoadingRooms(true);
+      try {
+        const params = new URLSearchParams();
+        if (mineOnly) params.set("mine", "true");
+        if (filterTopic !== "All") params.set("topic", filterTopic);
+        if (filterLanguage !== "All") params.set("language", filterLanguage);
+        if (searchQuery.trim()) params.set("search", searchQuery.trim());
+        const data = await apiFetch(`/api/rooms?${params.toString()}`);
+        setRooms(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error("Failed to fetch rooms:", err.message);
+      } finally {
+        setLoadingRooms(false);
+      }
+    },
+    [filterTopic, filterLanguage, searchQuery]
+  );
 
   useEffect(() => {
-    const fetchUserData = async () => {
-      const token = localStorage.getItem('authToken');
-      if (!token) {
-        console.error('No auth token found. Redirecting to login.');
-        window.location.href = '/';
-        return;
-      }
-  
-      try {
-        const response = await fetch(`${BASE_URL}/profile`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`,
-          },
-        });
-  
-        if (response.ok) {
-          const user = await response.json();
-          console.log('User data fetched:', user);
-          setUserData({
-            firstName: user.firstName || 'User',
-            lastName: user.lastName || '',
-            email: user.email || '',
-          });
-        } else if (response.status === 401) {
-          console.error('Unauthorized. Redirecting to login.');
-          localStorage.removeItem('authToken');
-          window.location.href = '/';
-        } else {
-          console.error('Error fetching user data:', response.statusText);
-          window.location.href = '/';
+    if (!localStorage.getItem("authToken")) return navigate("/");
+    apiFetch("/profile")
+      .then((user) =>
+        setUserData({
+          userId: user._id || "",
+          firstName: user.firstName || "User",
+          lastName: user.lastName || "",
+          email: user.email || "",
+        })
+      )
+      .catch((err) => {
+        if (err.status === 401) {
+          localStorage.removeItem("authToken");
+          navigate("/");
         }
-      } catch (error) {
-        console.error('Error fetching user data:', error);
-        window.location.href = '/';
-      }
-    };
-  
-    fetchUserData();
-  }, []);
-  
-  const generateRoomId = (e) => {
+      });
+  }, [navigate]);
+
+  useEffect(() => { fetchRooms(directoryTab === 1); }, [directoryTab, fetchRooms]);
+
+  const handleCreateRoom = async (e) => {
     e.preventDefault();
-    setFormData((prev) => ({ ...prev, roomId: uuidv4() }));
+    if (!createForm.name.trim()) return toast.error("Room name is required");
+    setCreating(true);
+    try {
+      const data = await apiFetch("/api/rooms", { method: "POST", body: JSON.stringify(createForm) });
+      toast.success(`Entering ${data.room.name}`);
+      navigate(`/editor_page/${data.room.roomId}`, {
+        state: { username, email: userData.email, userId: userData.userId, roomId: data.room.roomId },
+      });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const handleJoin = (e) => {
-  e.preventDefault();
+  const enterRoom = async (targetRoomId, providedPasscode = "") => {
+    const cleanId = targetRoomId.trim();
+    if (!cleanId) return toast.error("Please enter a Room ID");
+    setJoining(true);
+    try {
+      try {
+        const roomData = await apiFetch(`/api/rooms/${encodeURIComponent(cleanId)}`);
+        if (roomData.hasPasscode && roomData.host?.email !== userData.email) {
+          const codeToVerify = providedPasscode || window.prompt("This private room requires a passcode:") || "";
+          await apiFetch(`/api/rooms/${encodeURIComponent(cleanId)}/verify`, {
+            method: "POST",
+            body: JSON.stringify({ passcode: codeToVerify }),
+          });
+        }
+      } catch (err) {
+        if (err.status === 403) throw err;
+      }
+      navigate(`/editor_page/${cleanId}`, {
+        state: { username, email: userData.email, userId: userData.userId, roomId: cleanId },
+      });
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setJoining(false);
+    }
+  };
 
-  if (!formData.roomId) {
-    setError("Room ID is required.");
-    return;
-  }
-
-  setLoading(true);
-
-  // Simulate join action
-  setTimeout(() => {
-    setSuccess(`You have joined the room with ID: ${formData.roomId}`);
-    setError("");
-    setLoading(false);
-
-    navigate(`/editor_page/${formData.roomId}`, {
-      state: {
-        username,
-        roomId: formData.roomId,
-        senderEmail: userData.email,
-        recipientEmail: "admin@brainboost.com", // Optional: Make this dynamic
-      },
-    });
-  }, 1000);
-};
+  const handleDeleteRoom = async (roomIdToDelete) => {
+    try {
+      await apiFetch(`/api/rooms/${roomIdToDelete}`, { method: "DELETE" });
+      toast.success("Room deleted");
+      fetchRooms(directoryTab === 1);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
 
   return (
-    <div className="code_room w-100 h-100">
+    <div className="bb-page">
       <CustomNav />
-      <div className="d-flex bg-white justify-content-center align-items-center w-100">
-        <div id="room_form" className="rounded p-4">
-          <Navbar.Brand className="nav-brand" href="#home">
-            <img
-              src="../../../Images/logo.png"
-              alt="Logo"
-              className="d-inline-block align-top"
+      <main className="bb-main">
+        <div className="bb-container">
+          <div style={{ marginBottom: 24 }}>
+            <h1 style={{ margin: 0, fontSize: "1.95rem" }}>
+              Collaborative <span style={{ color: "var(--primary)" }}>Code Rooms</span>
+            </h1>
+            <p style={{ margin: "6px 0 0", fontSize: "0.9rem", color: "var(--muted-fg)" }}>
+              Create dynamic topic-based coding rooms with real-time code sync, live JS/HTML runner,
+              shared study notes, and MongoDB-persisted room chat.
+            </p>
+          </div>
+
+          <div className="bb-room-top-grid">
+            <CreateRoomCard
+              createForm={createForm}
+              setCreateForm={setCreateForm}
+              onGenerateId={() => setCreateForm((p) => ({ ...p, roomId: `room-${uuidv4().slice(0, 8)}` }))}
+              onSubmit={handleCreateRoom}
+              creating={creating}
             />
-            Brain
-            <span style={{ color: "#7eec6d", margin: "0 2.3px", fontSize: "23px" }}>
-              BOOST
-            </span>
-          </Navbar.Brand>
+            <JoinRoomCard
+              joinRoomId={joinRoomId}
+              setJoinRoomId={setJoinRoomId}
+              joinPasscode={joinPasscode}
+              setJoinPasscode={setJoinPasscode}
+              username={username}
+              joining={joining}
+              onJoin={() => enterRoom(joinRoomId, joinPasscode)}
+            />
+          </div>
 
-          <h3 className="text-white fw-bold mt-3 mb-3">JOIN THE ROOM</h3>
-
-          {error && (
-            <Alert status="error" mb={4}>
-              <AlertIcon />
-              <Box flex="1">
-                <AlertTitle>Error!</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Box>
-              <CloseButton
-                position="absolute"
-                right="8px"
-                top="8px"
-                onClick={() => setError("")}
-              />
-            </Alert>
-          )}
-
-          {success && (
-            <Alert status="success" mb={4}>
-              <AlertIcon />
-              <Box flex="1">
-                <AlertTitle>Success!</AlertTitle>
-                <AlertDescription>{success}</AlertDescription>
-              </Box>
-              <CloseButton
-                position="absolute"
-                right="8px"
-                top="8px"
-                onClick={() => setSuccess("")}
-              />
-            </Alert>
-          )}
-
-          <form onSubmit={handleJoin}>
-            <div className="form-group mb-3">
-              <label htmlFor="roomId" className="text-white">
-                Room ID:
-              </label>
-              <input
-                type="text"
-                id="roomId"
-                name="roomId"
-                value={formData.roomId}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, roomId: e.target.value }))
-                }
-                className="form-control w-100 text-center"
-                required
-              />
-            </div>
-
-            <div className="form-group mb-3">
-              <label htmlFor="username" className="text-white">
-                Username:
-              </label>
-              <input
-                type="text"
-                id="username"
-                value={username}
-                className="form-control w-100 text-center"
-                disabled
-              />
-            </div>
-
-            <div className="room_btn d-flex justify-content-between">
-              <button type="submit" className="btn btn-success" disabled={loading}>
-                {loading ? "Joining..." : "Join"}
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={generateRoomId}
-                type="button"
-              >
-                Generate Room ID
-              </button>
-            </div>
-          </form>
+          <RoomDirectory
+            rooms={rooms}
+            loadingRooms={loadingRooms}
+            directoryTab={directoryTab}
+            setDirectoryTab={setDirectoryTab}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            filterTopic={filterTopic}
+            setFilterTopic={setFilterTopic}
+            filterLanguage={filterLanguage}
+            setFilterLanguage={setFilterLanguage}
+            userEmail={userData.email}
+            onJoinRoom={enterRoom}
+            onDeleteRoom={handleDeleteRoom}
+          />
         </div>
-      </div>
+      </main>
     </div>
   );
 };

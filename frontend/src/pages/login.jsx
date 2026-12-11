@@ -1,183 +1,84 @@
-import React, { useState, useEffect } from 'react';
-import loginImg from '/Images/login.png';
-import '../Styles/pages.css';
-import {
-  Alert,
-  AlertIcon,
-  AlertTitle,
-  AlertDescription,
-  Box,
-  CloseButton
-} from '@chakra-ui/react';
-import BASE_URL from '../services';
+import { useState, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import loginImg from "/Images/login.png";
+import { apiFetch } from "../utils/api";
+import { Alert, Button, Card, Input, Label } from "../components/ui/shadcn/primitives";
+import AuroraCanvas from "../components/ui/AuroraCanvas";
+import Floating3DOrb from "../components/ui/Floating3DOrb";
 
 const LoginForm = () => {
-  const [formData, setFormData] = useState({
-    email: '',
-    password: ''
-  });
+  const [formData, setFormData] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-const [userData, setUserData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-  });
-
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const navigate = useNavigate();
 
   useEffect(() => {
-    if (error) {
-      const timer = setTimeout(() => setError(''), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [error]);
-
-  useEffect(() => {
-    if (success) {
-      const timer = setTimeout(() => setSuccess(''), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [success]);
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-  };
+    if (localStorage.getItem("authToken")) navigate("/home");
+  }, [navigate]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setError('');
-    setSuccess('');
-  
+    setError("");
+    setSuccess("");
+
     try {
-      const response = await fetch(`${BASE_URL}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: formData.email,
-          password: formData.password,
-        }),
+      const data = await apiFetch("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: formData.email.trim(), password: formData.password }),
       });
-  
-      const data = await response.json();
-  
-      if (response.ok) {
-        if (data.token) {
-          localStorage.setItem('authToken', data.token); // Store token in localStorage
-  
-          // Fetch user data to get the first name and last login info
-          const token = localStorage.getItem('authToken'); // Retrieve token from localStorage
-          const userDataResponse = await fetch(`${BASE_URL}/profile`, {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`, // Include token in headers
-            },
-          });
-  
-          const userData = await userDataResponse.json();
-          if (userDataResponse.ok) {
-            console.log(userData);
-  
-            setUserData({
-              firstName: userData.firstName || "User",
-              lastName: userData.lastName || ""
-            });
-  
-            // Show custom success message for first login or returning user
-            if (data.user.isFirstTime) {
-              setSuccess(`Welcome back, ${userData.firstName} ${userData.lastName}! Redirecting...`);
-            } else {
-              setSuccess(`Welcome , ${userData.firstName} ${userData.lastName}! Redirecting...`);
-            }
-  
-            // Redirect after 2 seconds
-            setTimeout(() => {
-              window.location.href = '/home';
-            }, 1500); // 2000ms = 2 seconds
-          } else {
-            console.error('Failed to fetch user data');
-            setError('Failed to fetch user data');
-          }
-        } else {
-          setError('Please check your email or password');
-        }
+
+      if (data.token) {
+        localStorage.setItem("authToken", data.token);
+        if (data.user) localStorage.setItem("userInfo", JSON.stringify(data.user));
+        setSuccess(`Welcome back, ${data.user?.firstName || "Learner"}! Redirecting...`);
+        setTimeout(() => navigate("/home"), 700);
       } else {
-        setError(data.message || 'Please check your email or password');
+        setError("Invalid email or password.");
       }
-    } catch (error) {
-      console.error('Error:', error);
-      setError(error.message || 'An error occurred. Please try again later.');
+    } catch (err) {
+      setError(err.message || "Unable to login.");
     } finally {
       setLoading(false);
     }
   };
-  
 
   return (
-    <div className="login">
-      <div className="login-form-container">
-        <div className="image">
-          <img className='formImg' src={loginImg} alt="Background" />
+    <div className="bb-auth-shell">
+      <AuroraCanvas density={34} />
+      <Card glow className="bb-auth-box">
+        <div className="bb-auth-art">
+          <Floating3DOrb size={56} />
+          <img src={loginImg} alt="BrainBoost Login" />
         </div>
-        <div className="form-container">
-          <h2>Login</h2>
-          {error && (
-            <Alert status="error" mb={4}>
-              <AlertIcon />
-              <Box flex="1">
-                <AlertTitle>Error!</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Box>
-              <CloseButton position="absolute" right="8px" top="8px" onClick={() => setError('')} />
-            </Alert>
-          )}
-          {success && (
-            <Alert status="success" mb={4}>
-              <AlertIcon />
-              <Box flex="1">
-                <AlertTitle>Welcome, {userData.firstName} {userData.lastName}!</AlertTitle>
-                <AlertDescription>{success}</AlertDescription>
-              </Box>
-              <CloseButton position="absolute" right="8px" top="8px" onClick={() => setSuccess('')} />
-            </Alert>
-          )}
-
-          <form onSubmit={handleLogin}>
-            <div className="form-group">
-              <label htmlFor="email">Email:</label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                value={formData.email}
-                onChange={handleChange}
-                required
-              />
+        <div style={{ background: "var(--bg-elevated)", padding: 24, borderRadius: 14, border: "1px solid var(--border-subtle)" }}>
+          <h2 style={{ margin: "0 0 6px", color: "var(--primary)" }}>Login to BrainBoost</h2>
+          <p style={{ margin: "0 0 18px", fontSize: "0.82rem", color: "var(--muted-fg)" }}>
+            Continue your courses, notes &amp; collaborative code rooms.
+          </p>
+          {error && <Alert status="error" onClose={() => setError("")}>{error}</Alert>}
+          {success && <Alert status="success">{success}</Alert>}
+          <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div>
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" type="email" placeholder="you@example.com" value={formData.email} onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))} required />
             </div>
-            <div className="form-group">
-              <label htmlFor="password">Password:</label>
-              <input
-                type="password"
-                id="password"
-                name="password"
-                value={formData.password}
-                onChange={handleChange}
-                autoComplete="current-password"
-                required
-              />
+            <div>
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" type="password" placeholder="••••••••" autoComplete="current-password" value={formData.password} onChange={(e) => setFormData((p) => ({ ...p, password: e.target.value }))} required />
             </div>
-            <button type="submit" disabled={loading}>
-              {loading ? 'Logging in...' : 'Login'}
-            </button>
-            <a href="/register">Create a New Account</a>
+            <Button type="submit" loading={loading} style={{ width: "100%", marginTop: 4 }}>
+              Sign In
+            </Button>
           </form>
+          <div style={{ marginTop: 14, textAlign: "center", fontSize: "0.84rem" }}>
+            <Link to="/register" style={{ color: "var(--primary)", textDecoration: "underline" }}>
+              Create a New Account
+            </Link>
+          </div>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

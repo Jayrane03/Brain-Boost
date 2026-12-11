@@ -1,126 +1,117 @@
-import React, { useEffect, useState } from 'react';
-import CustomNav from './Header/nav';
-import { Button } from 'react-bootstrap';
-import Typed from 'typed.js';
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import Typed from "typed.js";
+import CustomNav from "./Header/nav";
 import Course from "../components/Course/course";
-import Footer from './Footer/footer';
-import About from './Course/about';
-import box1Img from '/Images/box_1.png';
-import box2Img from '/Images/box_2.png';
-import BASE_URL from '../services';
-import stdImg from '/Images/std.png';
+import Footer from "./Footer/footer";
+import About from "./Course/about";
+import AuroraCanvas from "./ui/AuroraCanvas";
+import TiltedCard from "./ui/TiltedCard";
+import Floating3DOrb from "./ui/Floating3DOrb";
+import { BlurText, ShinyText } from "./ui/AnimatedText";
+import { Badge, Button } from "./ui/shadcn/primitives";
+import box1Img from "/Images/box_1.png";
+import box2Img from "/Images/box_2.png";
+import stdImg from "/Images/std.png";
+import { apiFetch } from "../utils/api";
 
 const Home = () => {
-const [userData, setUserData] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-  });
-const username = userData.firstName + userData.lastName;
-
+  const navigate = useNavigate();
+  const [userData, setUserData] = useState({ firstName: "", lastName: "", email: "" });
 
   useEffect(() => {
-    const fetchUserData = async () => {
-      const token = localStorage.getItem('authToken');
-      if (!token) {
-        window.location.href = '/';
-        return;
-      }
-    
-      try {
-        const response = await fetch(`${BASE_URL}/profile`, {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-    
-        if (response.ok) {
-          const user = await response.json(); // Get the user object from the response
-          console.log("User data fetched:", user);
-    
-          // Update the userData state with the fetched user details
-          setUserData({
-            firstName: user.firstName || "User",
-            lastName: user.lastName || "",
-            email: user.email || "",
-          });
-        } else {
-          const errorData = await response.json();
-          console.error('Error fetching user data:', errorData.message);
-          window.location.href = '/';
-        }
-      } catch (error) {
-        console.error('Error fetching user data:', error);
-        window.location.href = '/';
-      }
-    };
-    
-  
-    fetchUserData();
-  
-    const strings = ["Your Learning Companion", "Welcome to Brain Boost!", "Explore our courses and resources"];
-    const typingEffect = new Typed(".multitext", {
-      strings,
-      typeSpeed: 100,
-      backSpeed: 80,
-      backDelay: 1500,
-      loop: true
-    });
-  
-    return () => {
-      typingEffect.destroy();
-    };
-  }, []);
-  
+    if (!localStorage.getItem("authToken")) return navigate("/");
 
-  const scrollToCourses = () => {
-    const coursesSection = document.getElementById('courses');
-    if (coursesSection) {
-      coursesSection.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
+    apiFetch("/profile")
+      .then((user) =>
+        setUserData({
+          firstName: user.firstName || "Learner",
+          lastName: user.lastName || "",
+          email: user.email || "",
+        })
+      )
+      .catch((err) => {
+        if (err.status === 401) {
+          localStorage.removeItem("authToken");
+          navigate("/");
+        }
+      });
+
+    const typingEffect = new Typed(".multitext", {
+      strings: [
+        "Your AI-Era Learning Companion",
+        "Code Together in Real-Time Rooms",
+        "Master Full-Stack, AI & DSA",
+      ],
+      typeSpeed: 75,
+      backSpeed: 45,
+      backDelay: 1500,
+      loop: true,
+    });
+    return () => typingEffect.destroy();
+  }, [navigate]);
 
   return (
-    <>
+    <div className="bb-page">
       <CustomNav />
-      <section>
-        <div className="section-home">
-          <div className="info_contain">
-            <h3>Brain<span style={{ color: "#7eec6d", margin: "0 2.3px", fontSize: "28px" }}>BOOST</span>:</h3>
-            <h1><span className='multitext'></span></h1>
-            <p>
-              Welcome to BrainBoost, <span style={{ color: "#7eec6d", fontSize: "22px" }}>{userData.firstName.toUpperCase()}!</span> Where learning meets convenience! <span className='span_green'>Whether you're a student, educator, or lifelong learner, we have something for everyone.</span> Explore our diverse range of courses and resources designed to empower you on your learning journey.
-            </p>
-            <Button variant="none" onClick={scrollToCourses} className='contact-btn w-25 mb-2 p-2' style={{ cursor: 'pointer' }}>COURSES</Button>
+      <section className="bb-hero-shell">
+        <AuroraCanvas density={42} />
+        <div className="bb-container">
+          <div className="bb-hero-grid">
+            <motion.div initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.55 }}>
+              <Badge variant="green">✨ Interactive Education + Live Code Rooms</Badge>
+              <div style={{ marginTop: 12, fontSize: "1.15rem", fontWeight: 700 }}>
+                Brain<ShinyText>BOOST</ShinyText>
+              </div>
+              <h1 className="bb-hero-title">
+                <BlurText text="Learn Smarter." />{" "}
+                <span className="multitext" style={{ color: "var(--primary)" }} />
+              </h1>
+              <p style={{ color: "var(--muted-fg)", lineHeight: 1.75, marginBottom: 22 }}>
+                Welcome back,{" "}
+                <strong style={{ color: "var(--primary)" }}>
+                  {(userData.firstName || "LEARNER").toUpperCase()}!
+                </strong>{" "}
+                Explore structured courses, earn XP, share study notes, and{" "}
+                <span style={{ color: "var(--primary)", fontWeight: 600 }}>
+                  collaborate inside live Code Rooms with real-time chat.
+                </span>
+              </p>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <Button onClick={() => document.getElementById("courses")?.scrollIntoView({ behavior: "smooth" })}>
+                  Explore Courses
+                </Button>
+                <Link to="/room">
+                  <Button variant="outline">Launch Code Room →</Button>
+                </Link>
+              </div>
+            </motion.div>
+
+            <motion.div className="bb-hero-visual" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.65 }}>
+              <div style={{ position: "absolute", top: "4%", left: "6%", zIndex: 4 }}>
+                <Floating3DOrb size={60} />
+              </div>
+              <div className="bb-float-pill" style={{ top: "10%", right: "2%" }}>
+                <img src={box1Img} alt="Courses" />
+                <span>Interactive Courses</span>
+              </div>
+              <div className="bb-float-pill" style={{ bottom: "12%", left: "2%" }}>
+                <img src={box2Img} alt="Code Rooms" />
+                <span>Live Code Rooms</span>
+              </div>
+              <TiltedCard maxTilt={11}>
+                <img src={stdImg} alt="Student" className="bb-hero-img" />
+              </TiltedCard>
+            </motion.div>
           </div>
-          <div className="image-container">
-            <div className="box_1">
-              <img src={box1Img} className='box_img' alt="Courses" />
-              <span>
-                10+
-                Courses
-              </span>
-            </div>
-            <div className="box_1" id='box_1'>
-              <img src={box2Img} className='box_img' alt="Students" />
-              <span>
-                1000+
-                Students
-              </span>
-            </div>
-            <img src={stdImg} alt="Student" className="glowing-bottom" />
-            <div className="background-shape"></div>
-          </div>
-        </div>
-        <About />
-        <div className="course-section" id="courses">
-          <Course />
         </div>
       </section>
+
+      <About />
+      <div id="courses"><Course /></div>
       <Footer />
-    </>
+    </div>
   );
 };
 

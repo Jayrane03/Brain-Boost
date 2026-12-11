@@ -1,40 +1,36 @@
-import React from 'react';
-import '../../Styles/footer.css'; // Import the CSS file
+import { Link } from "react-router-dom";
 
-const Footer = () => {
-  return (
-    <footer className='foot'>
-      <div className="footer-content">
-        <div className="footer-section about">
-          <h2>About Us</h2>
-          <p>BrainBoost provides dynamic and interactive content across various subjects and disciplines.</p>
-          <div className="contact">
-            <span><i className="fas fa-phone"></i> 123-456-7890</span>
-            <span><i className="fas fa-envelope"></i> info@brainboost.com</span>
+const Footer = () => (
+  <footer style={{ background: "var(--bg-elevated)", borderTop: "1px solid var(--border-subtle)", padding: "36px 20px 22px", marginTop: "auto" }}>
+    <div className="bb-container">
+      <div className="bb-grid-3" style={{ marginBottom: 24 }}>
+        <div>
+          <h4 style={{ margin: "0 0 8px", color: "var(--primary)", fontWeight: 700 }}>BrainBoost</h4>
+          <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--muted-fg)" }}>
+            Interactive courses, collaborative 3D code rooms, and peer study notes in one platform.
+          </p>
+        </div>
+        <div>
+          <h4 style={{ margin: "0 0 8px", color: "var(--card-fg)", fontWeight: 700 }}>Explore</h4>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: "0.85rem", color: "var(--primary)" }}>
+            <Link to="/home">Home</Link>
+            <Link to="/dashboard">Dashboard</Link>
+            <Link to="/room">Code Rooms</Link>
+            <Link to="/notes">Notes Hub</Link>
           </div>
         </div>
-        <div className="footer-section links">
-          <h2>Quick Links</h2>
-          <ul>
-            <li><a href="#home">Home</a></li>
-            <li><a href="#courses">Courses</a></li>
-            <li><a href="#about">About Us</a></li>
-            <li><a href="#contact">Contact</a></li>
-          </ul>
-        </div>
-        <div className="footer-section follow">
-          <h2>Follow Us</h2>
-          <div className="social-links">
-            <a href="#"><i className="fab fa-facebook"></i></a>
-            <a href="#"><i className="fab fa-twitter"></i></a>
-            <a href="#"><i className="fab fa-instagram"></i></a>
-            <a href="#"><i className="fab fa-linkedin"></i></a>
-          </div>
+        <div>
+          <h4 style={{ margin: "0 0 8px", color: "var(--card-fg)", fontWeight: 700 }}>Platform</h4>
+          <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--muted-fg)" }}>
+            Built with React, Framer Motion, CodeMirror 6, Socket.IO &amp; MongoDB.
+          </p>
         </div>
       </div>
-      <p className="footer-bottom">&copy; 2024 BrainBoost. All rights reserved.</p>
-    </footer>
-  );
-}
+      <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: 14, textAlign: "center", fontSize: "0.78rem", color: "var(--muted-fg)" }}>
+        &copy; 2026 BrainBoost Education Platform. All rights reserved.
+      </div>
+    </div>
+  </footer>
+);
 
 export default Footer;
