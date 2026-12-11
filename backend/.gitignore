@@ -1,1 +1,7 @@
-# brainboost - password
+.env
+.env.*
+!.env.example
+node_modules/
+uploads/*
+!uploads/.gitkeep
+*.log
